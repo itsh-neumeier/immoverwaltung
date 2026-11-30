@@ -54,10 +54,13 @@ Die Registrierungsnummer der Deutschen Kreditwirtschaft unten unter <a href="#ei
   <h2 style="margin-top:0">🏦 {{ a.name }} <span class="muted" style="font-size:.9rem">BLZ {{ a.blz }} · {{ a.login }}</span></h2>
   {% if a.last_error %}<div class="warn">{{ a.last_error }}</div>{% elif a.last_msg %}<p class="muted">Zuletzt: {{ a.last_msg }}</p>{% endif %}
   {% if a.accounts %}
+  <form method="post" action="/admin/bank/access/{{ a.id }}/names">
   <div class="scroll"><table>
-    <tr><th>Konto</th><th>Art / Produkt</th><th>In der App</th><th class="r">Saldo</th><th>FinTS erlaubt</th></tr>
+    <tr><th>Name (frei wählbar)</th><th>Konto</th><th>Art / Produkt</th><th>In der App</th><th class="r">Saldo</th><th>FinTS erlaubt</th></tr>
     {% for x in a.accounts %}
     <tr>
+      <td><input type="text" name="alias_{{ x.iban }}" value="{{ x.alias or '' }}" placeholder="{{ acct_name(x.iban, x.product or 'Konto') }}" maxlength="60" style="min-width:11rem;margin:0">
+        <a href="/admin/finanzen/konto/{{ x.iban }}" style="font-size:.9rem">Umsätze →</a></td>
       <td><b>{{ fmt_iban(x.iban) }}</b>{% if x.owner %}<br><span class="muted">{{ x.owner }}</span>{% endif %}</td>
       <td>{{ x.type or '–' }}{% if x.product %}<br><span class="muted">{{ x.product }}</span>{% endif %}</td>
       <td>{% for r in roles.get(x.iban, []) %}<div>{{ r }}</div>{% else %}<span class="muted">–</span>{% endfor %}</td>
@@ -66,6 +69,8 @@ Die Registrierungsnummer der Deutschen Kreditwirtschaft unten unter <a href="#ei
     </tr>
     {% endfor %}
   </table></div>
+  <button class="sec">Namen speichern</button>
+  </form>
   <p class="muted">Durchgestrichen = laut Bank per FinTS für dieses Konto nicht erlaubt (z. B. Überweisungen vom Sparkonto) – dann bleibt dort der Weg über die manuelle Überweisung mit Kennung.</p>
   {% endif %}
   {% if a.last_sync %}<p class="muted">Letzter Umsatzabruf: {{ a.last_sync.strftime('%d.%m.%Y %H:%M') }}{% if a.auto_sync %} · automatisch um {{ (a.sync_times or '7,13,19').replace(',', ', ') }} Uhr{% endif %}</p>{% endif %}
@@ -123,10 +128,10 @@ Die Registrierungsnummer der Deutschen Kreditwirtschaft unten unter <a href="#ei
   <p class="muted" style="margin-top:0">z. B. vom Girokonto aufs Aktivsparen (und zurück, falls die Bank das per FinTS erlaubt).</p>
   <div class="grid">
     <div><label>Von</label><select name="from" required>
-      {% for a, x in own %}<option value="{{ x.iban }}">{{ x.type or 'Konto' }} {{ fmt_iban(x.iban) }}{% if roles.get(x.iban) %} – {{ roles[x.iban]|join(', ') }}{% endif %}</option>{% endfor %}
+      {% for a, x in own %}<option value="{{ x.iban }}">{{ acct_name(x.iban, x.type or 'Konto') }} · {{ fmt_iban(x.iban) }}</option>{% endfor %}
     </select></div>
     <div><label>An</label><select name="to" id="tf-to">
-      {% for a, x in own %}<option value="{{ x.iban }}">{{ x.type or 'Konto' }} {{ fmt_iban(x.iban) }}{% if roles.get(x.iban) %} – {{ roles[x.iban]|join(', ') }}{% endif %}</option>{% endfor %}
+      {% for a, x in own %}<option value="{{ x.iban }}">{{ acct_name(x.iban, x.type or 'Konto') }} · {{ fmt_iban(x.iban) }}</option>{% endfor %}
       <option value="other">anderes Konto …</option>
     </select></div>
   </div>

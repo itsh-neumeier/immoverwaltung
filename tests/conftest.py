@@ -24,6 +24,9 @@ def fresh_db(request):
 
     db.Base.metadata.drop_all(db.engine)
     db.init_db()
+    from app import konten
+
+    konten.invalidate()
     if not request.node.get_closest_marker("totp"):  # 2FA-Pflicht nur in den 2FA-Tests
         with db.SessionLocal() as s:
             db.save_settings(s, {"totp_admins": "0"})

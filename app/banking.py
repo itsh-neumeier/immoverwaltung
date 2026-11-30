@@ -593,11 +593,14 @@ def _process_connect(s: Session, acc: BankAccess, job: Job) -> str:
         entry = {"iban": iban, "bic": a.bic, "accountnumber": a.accountnumber, "subaccount": a.subaccount,
                  "blz": a.blz, "owner": u.get("owner", ""), "product": u.get("product", ""),
                  "type": u.get("type", ""), "ops": u.get("ops", [])}
-        for k in ("balance", "balance_date"):
+        for k in ("balance", "balance_date", "alias", "pending", "pending_count"):
             if k in old.get(iban, {}):
                 entry[k] = old[iban][k]
         out.append(entry)
     acc.accounts = out
+    from . import konten
+
+    konten.invalidate()
     known = roles(s)
     hits = sum(1 for a in out if a["iban"] in known)
     return f"{len(out)} Konten gefunden" + (f", davon {hits} in der App hinterlegt" if hits else "")
@@ -634,8 +637,11 @@ def ingest(s: Session, txns: list, bals: list, snapshot: Optional[set] = None) -
     """Wie der Datei-Import: Finanzplanung (Hauptkonto) und Rücklagen-Abgleich je Gebäude."""
     from . import finance, reserves
 
+    from . import konten
+
+    n_all = konten.store(s, txns, snapshot)  # alle Konten (Umsatzansicht je Konto) – vor dem Dubletten-Filter
     txns = _drop_known(s, txns)
-    parts = []
+    parts = [f"Konten: {n_all} neu"] if n_all else []
     finance.seed(s)
     n, _ = finance.ingest(s, txns, bals, snapshot)
     if n:

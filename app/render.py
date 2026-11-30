@@ -55,6 +55,16 @@ templates.env.filters["de_date"] = fmt_date
 templates.env.globals["chart_bar"] = charts.bar_chart
 templates.env.globals["chart_stacked"] = charts.stacked_chart
 templates.env.globals["chart_share"] = charts.share_chart
+def _acct_name(iban: str, fallback: str = "") -> str:
+    from .konten import label
+
+    try:
+        return label(iban, fallback)
+    except Exception:  # noqa: BLE001
+        return fallback
+
+
+templates.env.globals["acct_name"] = _acct_name
 templates.env.globals["app_version"] = (os.getenv("APP_VERSION") or "dev")[:7]
 
 

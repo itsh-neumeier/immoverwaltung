@@ -330,6 +330,11 @@ Direkte Verbindung zur Bank (FinTS 3.0, PIN/TAN, z. B. Sparkasse mit S-pushTAN),
   Sparkonto mit Kennung) mit TAN freigeben. Eine Zukunfts-Ausführung geht als Termin(sammel)überweisung, oder du wählst
   „sofort ausführen“. Danach gilt der Auftrag in den Rücklagen automatisch als ausgeführt. Erlaubt die Bank keine
   Sammelüberweisung, werden die Überweisungen einzeln eingereicht.
+- **Kontonamen:** Jedes Konto bekommt einen frei wählbaren Namen (z. B. „Hauptkonto“, „Tagesgeld“). Der Name
+  erscheint überall unter Finanzen, auch als Gegenseite bei Überträgen zwischen eigenen Konten.
+- **Umsätze je Konto** (Finanzen → Konto wählen): alle abgerufenen Umsätze jedes Kontos, auch Tagesgeld- und
+  Sparkonten, mit „von → an“, Name und IBAN beider Seiten, vorgemerkt/gebucht, Suche und Zeitraum. Ältere Umsätze
+  lädt „Umsätze & Salden abrufen“ mit Startdatum.
 - **Übertrag / Überweisung:** zwischen den eigenen Konten (z. B. Giro → Aktivsparen) oder an ein anderes Konto.
 - **Empfängerprüfung (VoP):** Bei Abweichung des Empfängernamens zeigt die App das Ergebnis der Bank; ausgeführt wird
   nur nach ausdrücklicher Bestätigung.

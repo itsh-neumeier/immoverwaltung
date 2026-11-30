@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ me.name }}{% endblock %}
+{% block content %}
+<h1>🏦 {{ me.name }}</h1>
+<p class="muted" style="margin-top:-6px">{{ fmt_iban(me.iban) }}{% if me.owner %} · {{ me.owner }}{% endif %}{% if me.product %} · {{ me.product }}{% endif %}
+{% if me.balance is defined %} · Saldo <b {% if me.balance < 0 %}style="color:var(--danger)"{% endif %}>{{ me.balance|eur }}</b>{% if me.balance_date %} ({{ me.balance_date[8:10] }}.{{ me.balance_date[5:7] }}.){% endif %}{% endif %}</p>
+{% include "_refresh.html" %}
+
+<form method="get" class="inline-actions konto-filter">
+  <select onchange="location.href='/admin/finanzen/konto/' + this.value" aria-label="Konto wählen">
+    {% for a in accs %}<option value="{{ a.iban }}" {% if a.iban == me.iban %}selected{% endif %}>{{ a.name }} · {{ fmt_iban(a.iban)[-9:] }}</option>{% endfor %}
+  </select>
+  <input type="search" name="q" value="{{ q }}" placeholder="Suche: Name, Zweck, IBAN" style="max-width:16rem">
+  <select name="tage" aria-label="Zeitraum">
+    {% for v, l in [(30, '30 Tage'), (90, '90 Tage'), (365, '1 Jahr'), (0, 'alles')] %}<option value="{{ v }}" {% if tage == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <button class="sec">Anzeigen</button>
+</form>
+
+{% if not total %}
+<div class="warn">Für dieses Konto sind noch keine Umsätze gespeichert. Unter <a href="/admin/bank">Bankzugang</a> „Umsätze &amp; Salden
+abrufen“ mit einem Startdatum („ab“) wählen, um die bisherigen Umsätze zu laden (ohne erneute TAN meist bis zu 90 Tage zurück).</div>
+{% endif %}
+
+<div class="card">
+{% for t in rows %}
+  {% set other = nm.get(t.iban|replace(' ', '')|upper) %}
+  {% set self_ = me.name %}
+  <div class="bank-line">
+    <div class="bank-head">
+      <b>{{ t.booking_date.strftime('%d.%m.%Y') if t.booking_date else '' }}</b>
+      <b style="color:{{ 'var(--ok)' if t.amount > 0 else 'inherit' }}">{{ t.amount|eur }}</b>
+      {% if t.pending %}<span class="badge" style="background:#fef3c7;color:#92400e">vorgemerkt</span>{% endif %}
+      {% if t.info %}<span class="muted" style="font-size:12px">{{ t.info }}</span>{% endif %}
+    </div>
+    <div class="flow">
+      {% if t.amount < 0 %}
+        <span class="from"><b>{{ self_ }}</b><br><span class="muted">{{ fmt_iban(me.iban) }}</span></span>
+        <span class="arrow">→</span>
+        <span class="to">{% if other %}<b>🏦 {{ other }}</b>{% else %}<b>{{ t.name or '–' }}</b>{% endif %}{% if other and t.name %} <span class="muted">({{ t.name }})</span>{% endif %}<br><span class="muted">{{ fmt_iban(t.iban) if t.iban else 'ohne IBAN' }}</span></span>
+      {% else %}
+        <span class="from">{% if other %}<b>🏦 {{ other }}</b>{% else %}<b>{{ t.name or '–' }}</b>{% endif %}{% if other and t.name %} <span class="muted">({{ t.name }})</span>{% endif %}<br><span class="muted">{{ fmt_iban(t.iban) if t.iban else 'ohne IBAN' }}</span></span>
+        <span class="arrow">→</span>
+        <span class="to"><b>{{ self_ }}</b><br><span class="muted">{{ fmt_iban(me.iban) }}</span></span>
+      {% endif %}
+    </div>
+    {% if t.purpose %}<div class="muted" style="font-size:12px">{{ t.purpose[:240] }}</div>{% endif %}
+  </div>
+{% else %}
+  <p class="muted">Keine Umsätze{{ ' zur Suche' if q }} im gewählten Zeitraum.</p>
+{% endfor %}
+{% if rows|length >= 1000 %}<p class="muted">Nur die neuesten 1000 Umsätze – Zeitraum oder Suche eingrenzen.</p>{% endif %}
+</div>
+{% endblock %}

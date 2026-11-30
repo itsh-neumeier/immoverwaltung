@@ -473,3 +473,26 @@ def test_monthly_run_submits_via_fints(monkeypatch):
         assert BANK.sent[-1]["seg"] == "HKCSE" and "GRUNDSTEUER" in BANK.sent[-1]["xml"]  # eine Zuführung → Termin-Einzelüberweisung
         mail = sent[-1]
         assert "per FinTS" in mail["Subject"] and not any((p.get_filename() or "").endswith(".xml") for p in mail.walk())
+
+
+def test_account_names_and_account_view():
+    with TestClient(app) as c:
+        _prepare(c)
+        aid = _connect(c)
+        BANK.camt[SPAR] = camt(SPAR, [{"amount": 250.0, "purpose": "SPAREN NOVEMBER", "name": "Timo Muster", "other": GIRO},
+                                      {"amount": -12.0, "purpose": "KONTOFUEHRUNG", "name": "Sparkasse",
+                                       "other": "DE44500105175407324931"}])
+        r = c.post(f"/admin/bank/access/{aid}/names", data={f"alias_{GIRO}": "Girokonto Familie",
+                                                              f"alias_{SPAR}": "Aktivsparen Rücklagen"})
+        assert "Kontonamen gespeichert" in r.text and 'value="Girokonto Familie"' in r.text
+        c.post("/admin/bank/refresh", data={})
+        page = c.get(f"/admin/finanzen/konto/{SPAR}").text
+        assert "Aktivsparen Rücklagen" in page and "🏦 Girokonto Familie" in page  # Gegenseite = eigenes Konto mit Namen
+        assert "DE89 3704 0044 0532 0130 00" in page and "SPAREN NOVEMBER" in page and "Sparkasse" in page
+        fin = c.get("/admin/finanzen").text
+        assert "Girokonto Familie" in fin and f"/admin/finanzen/konto/{SPAR}" in fin
+        # Suche
+        assert "SPAREN NOVEMBER" not in c.get(f"/admin/finanzen/konto/{SPAR}?q=KONTOFUEHRUNG").text
+        # Namen bleiben beim erneuten Verbinden erhalten
+        c.post(f"/admin/bank/access/{aid}/connect", data={})
+        assert 'value="Aktivsparen Rücklagen"' in c.get("/admin/bank").text

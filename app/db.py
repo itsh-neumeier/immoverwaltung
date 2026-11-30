@@ -141,6 +141,26 @@ class BankAccess(Base):
     log: Mapped[list] = mapped_column(JSON, default=list)  # letzte Vorgänge (Zeit, Text)
 
 
+class AccountTxn(Base):
+    """Umsatz eines beliebigen eigenen Kontos (alle Konten der Bankzugänge, auch Tagesgeld/Sparen) – für die
+    Umsatzansicht je Konto (von → an mit Name und IBAN)."""
+
+    __tablename__ = "account_txns"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_iban: Mapped[str] = mapped_column(String(34), default="", index=True)
+    booking_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    name: Mapped[str] = mapped_column(String(200), default="")  # Gegenseite
+    iban: Mapped[str] = mapped_column(String(34), default="")  # Gegenseite
+    purpose: Mapped[str] = mapped_column(Text, default="")
+    e2e: Mapped[str] = mapped_column(String(100), default="")
+    info: Mapped[str] = mapped_column(String(100), default="")  # Buchungstext, z. B. „Überweisung“
+    pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    digest: Mapped[str] = mapped_column(String(64), default="", index=True)
+    source: Mapped[str] = mapped_column(String(20), default="")
+    imported_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class FinMemory(Base):
     """Lernspeicher der Kategorisierung: Empfänger (normalisiert) → Kategorie (bestätigt von Hand, KI oder Lernvorschlag)."""
 

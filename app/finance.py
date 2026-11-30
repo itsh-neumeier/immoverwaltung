@@ -450,8 +450,10 @@ def finance_page(request: Request, show: str = "", s: Session = Depends(get_sess
     from .banking import refresh_info
     from .learn import suggestions
 
+    from .konten import accounts_list
+
     sugg = suggestions(s, data["matcher"], txns)
-    return _page(request, "finance.html", bank_refresh=refresh_info(s), sugg=sugg, d=data, txns=txns, show=show, kinds=KINDS, st=st,
+    return _page(request, "finance.html", bank_refresh=refresh_info(s), sugg=sugg, accs=accounts_list(s), d=data, txns=txns, show=show, kinds=KINDS, st=st,
                  fmt_iban=sepa.format_iban, colors=COLORS)
 
 
@@ -467,6 +469,9 @@ async def finance_import(request: Request, file: UploadFile, s: Session = Depend
     except bankimport.ImportError_ as e:
         return _redirect("/admin/finanzen", f"Import fehlgeschlagen: {e}")
     seed(s)
+    from . import konten
+
+    konten.store(s, txns)  # Umsatzansicht je Konto
     new, dup = ingest(s, txns, bals)
     if new:
         budget_alerts(s)

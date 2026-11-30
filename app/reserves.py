@@ -426,6 +426,9 @@ async def save_accounts(request: Request, s: Session = Depends(get_session)):
     bld.reserve_start = start if re.fullmatch(r"\d{4}-\d{2}", start) else ""
     bld.reserve_owner = bool(form.get("reserve_owner"))
     bld.reserve_no_file = bool(form.get("reserve_no_file"))
+    from . import konten
+
+    konten.invalidate()
     if form.get("fints_form"):
         bld.fints_submit = bool(form.get("fints_submit"))
     bld.sepa_mail = bool(form.get("sepa_mail"))
@@ -1049,6 +1052,9 @@ async def bank_import(request: Request, file: UploadFile, s: Session = Depends(g
     except bankimport.ImportError_ as e:
         return _redirect(back, f"Import fehlgeschlagen: {e}")
     since = _date(form.get("since"), date.min) if form.get("since") else None
+    from . import konten
+
+    konten.store(s, txns)  # Umsatzansicht je Konto
     msg = ingest_bank(s, bld, txns, bals, since)
     if scope.is_super():  # Hauptkonto-Umsätze auch für die Finanzplanung übernehmen
         finance.seed(s)
