@@ -386,7 +386,7 @@ def budget_alerts(s: Session, today: Optional[date] = None) -> int:
         else:
             title, body = f"Budget fast aufgebraucht: {c.name}", f"{_eur(b['used'])} von {_eur(c.budget)} – noch {_eur(b['rest'])}"
         if subs:
-            notify.send_to(s, subs, {"title": title, "body": body, "url": "/admin/finanzen", "tag": f"budget-{c.id}"},
+            notify.send_to(s, subs, {"title": title, "body": body, "url": "/admin/finanzen/budget", "tag": f"budget-{c.id}"},
                            "high" if level == 100 else "normal")
         n += 1
     keep = sorted(k for k in sent if k.startswith(period))  # nur den laufenden Zeitraum merken
@@ -440,7 +440,7 @@ router = APIRouter()
 COLORS = ["#16a34a", "#db2777", "#ea580c", "#7c3aed", "#0891b2", "#a16207", "#f59e0b", "#2563eb", "#64748b"]
 
 
-@router.get("/admin/finanzen", response_class=HTMLResponse)
+@router.get("/admin/finanzen/budget", response_class=HTMLResponse)
 def finance_page(request: Request, show: str = "", s: Session = Depends(get_session)):
     data = overview(s)
     st = get_settings(s)
@@ -467,7 +467,7 @@ async def finance_import(request: Request, file: UploadFile, s: Session = Depend
     try:
         txns = bankimport.parse(file.filename or "", data, bals)
     except bankimport.ImportError_ as e:
-        return _redirect("/admin/finanzen", f"Import fehlgeschlagen: {e}")
+        return _redirect("/admin/finanzen/budget", f"Import fehlgeschlagen: {e}")
     seed(s)
     from . import konten
 
@@ -483,7 +483,7 @@ async def finance_import(request: Request, file: UploadFile, s: Session = Depend
         if ibans & {sepa.normalize_iban(t.account_iban) for t in txns}:
             m = reserves.ingest_bank(s, bld, txns, bals)
             msg += f" · Rücklagen ({bld.label}): {m}"
-    return _redirect("/admin/finanzen", msg)
+    return _redirect("/admin/finanzen/budget", msg)
 
 
 @router.post("/admin/finanzen/txn/{tid}")
@@ -502,7 +502,7 @@ async def finance_txn(request: Request, tid: int, s: Session = Depends(get_sessi
             t.category_id = None  # künftig per Regel
             msg += f" · Regel „{rule}“ gemerkt"
     s.commit()
-    back = "/admin/finanzen" + ("?show=offen" if form.get("show") == "offen" else "") + "#umsaetze"
+    back = "/admin/finanzen/budget" + ("?show=offen" if form.get("show") == "offen" else "") + "#umsaetze"
     return _redirect(back, msg)
 
 
@@ -531,7 +531,7 @@ async def finance_categories(request: Request, s: Session = Depends(get_session)
                           budget=round(parse_float(form.get("new_budget")) or 0.0, 2),
                           rules=str(form.get("new_rules", "")).strip()[:4000], color=COLORS[n % len(COLORS)], sort=n))
     s.commit()
-    return _redirect("/admin/finanzen#kategorien", "Kategorien gespeichert")
+    return _redirect("/admin/finanzen/budget#kategorien", "Kategorien gespeichert")
 
 
 @router.post("/admin/finanzen/budget/{cid}")
@@ -546,14 +546,14 @@ async def finance_budget(request: Request, cid: int, s: Session = Depends(get_se
     c.budget = round(max(parse_float(form.get("budget")) or 0.0, 0.0), 2)
     s.commit()
     msg = f"Limit {c.name}: {_eur(c.budget)} pro Monat" if c.budget else f"Limit {c.name} entfernt"
-    return _redirect("/admin/finanzen#budgets", msg)
+    return _redirect("/admin/finanzen/budget#budgets", msg)
 
 
 @router.post("/admin/finanzen/suggest")
 async def finance_suggest(request: Request, s: Session = Depends(get_session)):
     form = await request.form()
     n = suggest_budgets(s, only_empty=not form.get("all"))
-    return _redirect("/admin/finanzen", f"{n} Budget(s) aus dem Durchschnitt der letzten 3 Monate gesetzt")
+    return _redirect("/admin/finanzen/budget", f"{n} Budget(s) aus dem Durchschnitt der letzten 3 Monate gesetzt")
 
 
 @router.post("/admin/finanzen/settings")
@@ -561,7 +561,7 @@ async def finance_settings(request: Request, s: Session = Depends(get_session)):
     form = await request.form()
     iban = sepa.normalize_iban(str(form.get("fin_iban", "")))
     if iban and not sepa.iban_ok(iban):
-        return _redirect("/admin/finanzen#einstellungen", f"IBAN {iban} ist ungültig.")
+        return _redirect("/admin/finanzen/budget#einstellungen", f"IBAN {iban} ist ungültig.")
     buffer = str(form.get("fin_buffer", "0")).replace(",", ".").strip()
     try:
         buffer = f"{max(float(buffer or 0), 0):.2f}"
@@ -570,4 +570,4 @@ async def finance_settings(request: Request, s: Session = Depends(get_session)):
     save_settings(s, {"fin_iban": iban, "fin_period": "gehalt" if form.get("fin_period") == "gehalt" else "monat",
                       "fin_buffer": buffer})
     s.commit()
-    return _redirect("/admin/finanzen", "Einstellungen gespeichert")
+    return _redirect("/admin/finanzen/budget", "Einstellungen gespeichert")

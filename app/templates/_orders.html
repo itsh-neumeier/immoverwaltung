@@ -1,0 +1,26 @@
+<h2 id="auftraege">Offene Aufträge der App</h2>
+{% if exports %}
+<div class="scroll"><table>
+  <tr><th>Auftrag</th><th>Von</th><th class="r">Summe</th><th>Ausführung</th><th></th></tr>
+  {% for e in exports %}
+  <tr>
+    <td>{{ 'Rücklagen-Zuführung' if e.ex.kind == 'in' else 'Gutschrift / Entnahme' }}{% if e.ex.manual %} (Einzelüberweisung {{ e.ex.token }}){% endif %}
+      <br><span class="muted">{{ e.bld.label }} · {{ e.ex.count }} Überweisung(en) · {{ e.ex.filename }}</span></td>
+    <td>{{ fmt_iban(e.debtor) if e.debtor else '–' }}</td>
+    <td class="r">{{ de(e.ex.total) }} €</td>
+    <td>{{ e.ex.exec_date.strftime('%d.%m.%Y') if e.ex.exec_date and not e.ex.manual else 'sofort' }}</td>
+    <td>{% if e.access %}
+      <form method="post" action="/admin/bank/export/{{ e.ex.id }}" class="inline-actions" data-confirm="{{ e.ex.count }} Überweisung(en) über {{ de(e.ex.total) }} € werden bei der Bank eingereicht.">
+        {% if not e.access.pin %}<input type="password" name="pin" placeholder="PIN" autocomplete="off" required style="max-width:9rem">{% endif %}
+        <button>{{ 'Terminiert einreichen' if e.future else 'Jetzt einreichen' }}</button>
+        {% if e.future %}<button class="sec" name="now" value="1">Sofort ausführen</button>{% endif %}
+      </form>
+      {% else %}<span class="muted">kein Bankzugang für dieses Konto</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+<p class="muted">Nach erfolgreicher Freigabe wird der Auftrag in den Rücklagen automatisch als ausgeführt bestätigt.
+„Terminiert“ nutzt die Termin(sammel)überweisung der Bank (Ausführungsdatum bleibt); bietet die Bank das nicht an, „Sofort ausführen“ wählen.</p>
+{% else %}<p class="muted">Keine offenen Aufträge – neue entstehen unter <a href="/admin/reserves">Rücklagen &amp; Sammelaufträge</a> (auch der Monatslauf).</p>{% endif %}
+
+{# ---------------------------------------------------------------- Übertrag #}

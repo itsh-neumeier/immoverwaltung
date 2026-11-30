@@ -1598,7 +1598,7 @@ def monthly_run(s: Session, bld: Building, today: Optional[date] = None, force: 
         html = mailer.render_html(title=f"Sammelauftrag Rücklagen {target:%m/%Y}", preheader=f"{_de(ex.total)} € am "
                                   f"{ex.exec_date:%d.%m.%Y}", facts=facts, paragraphs=["Hallo,"] + paragraphs,
                                   closing="Viele Grüße\nImmoVerwaltung",
-                                  button_url=(f"{base}/admin/bank#auftraege" if via_fints else
+                                  button_url=(f"{base}/admin/finanzen/zahlung#auftraege" if via_fints else
                                               f"{base}/admin/reserves?building={bld.id}") if base else "",
                                   button_label="Zum Bankzugang" if via_fints else "Zu den Rücklagen", footer=bld.label)
         text = "Hallo,\n\n" + "\n\n".join(paragraphs) + "\n\n" + "\n".join(f"{k}: {v}" for k, v, _ in facts)
@@ -1615,7 +1615,7 @@ def monthly_run(s: Session, bld: Building, today: Optional[date] = None, force: 
         notify.to_admins(s, "push_admin_sent", f"Sammelauftrag Rücklagen {target:%m/%Y}",
                          f"{_de(ex.total)} € · {ex.count} Überweisungen · "
                          + ("jetzt per pushTAN freigeben" if via_fints else f"per E-Mail an {', '.join(to)}"),
-                         url="/admin/bank#auftraege" if via_fints else f"/admin/reserves?building={bld.id}",
+                         url="/admin/finanzen/zahlung#auftraege" if via_fints else f"/admin/reserves?building={bld.id}",
                          tag=f"sepa-{ym}")
     except Exception:  # noqa: BLE001
         pass

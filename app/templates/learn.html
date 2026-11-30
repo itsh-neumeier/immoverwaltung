@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Lernspeicher{% endblock %}
 {% block content %}
-<h1>🧠 Lernspeicher &amp; KI-Kategorisierung</h1>
+<h1>🧠 Kategorien: Lernspeicher &amp; KI</h1>
+{% include "_fin_nav.html" %}
 <p class="muted">Das Lernmodell lernt aus allen bereits kategorisierten Umsätzen ({{ trained }} Umsätze, {{ ncat }} Kategorien) und
 schlägt für offene Umsätze eine Kategorie vor. Was du übernimmst, landet im <b>Lernspeicher</b> und gilt danach automatisch für
-alle – auch künftigen – Umsätze dieses Empfängers (Regeln der Kategorien haben Vorrang). <a href="/admin/finanzen">← Finanzen</a></p>
+alle – auch künftigen – Umsätze dieses Empfängers (Regeln der Kategorien haben Vorrang).</p>
 
 <h2>Vorschläge des Lernmodells</h2>
 {% if groups %}

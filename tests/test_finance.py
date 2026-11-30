@@ -79,7 +79,7 @@ def test_spielraum_budgets_recurring_and_rules():
         with SessionLocal() as s:
             assert finance.budget_alerts(s, date(2026, 11, 12)) == 1  # jetzt überschritten
         c.post(f"/admin/finanzen/budget/{leb_id}", data={"budget": "200"})
-        page = c.get("/admin/finanzen?show=offen").text
+        page = c.get("/admin/finanzen/budget?show=offen").text
         assert "Kiosk Ecke" in page and "Spielraum bis 30.11." in page
         r = c.post(f"/admin/finanzen/txn/{kid}", data={"category": leb_id, "remember": "1"})
         assert "Regel „KIOSK ECKE“ gemerkt" in r.text

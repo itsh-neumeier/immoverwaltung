@@ -259,7 +259,7 @@ def test_submit_export_with_tan_vop_and_confirm():
             s.add(ex)
             s.commit()
             eid = ex.id
-        page = c.get("/admin/bank").text
+        page = c.get("/admin/finanzen/zahlung").text
         assert "Offene Aufträge" in page and f"/admin/bank/export/{eid}" in page
 
         # ohne ausdrückliche Bestätigung passiert nichts
@@ -370,9 +370,9 @@ def test_pending_refresh_and_booking_replaces_pending():
         aid = _connect(c)
         amazon = {"amount": -19.99, "purpose": "AMAZON MKTP DE 123", "name": "AMAZON", "other": SPAR, "date": "2026-11-18"}
         BANK.pending[GIRO] = _pdng(GIRO, [amazon])
-        assert "Jetzt aktualisieren" in c.get("/admin/finanzen").text
-        r = c.post("/admin/bank/refresh", data={"back": "/admin/finanzen"})
-        assert r.url.path == "/admin/finanzen" and "1 Umsätze + 1 vorgemerkt abgerufen" in r.text
+        assert "Jetzt aktualisieren" in c.get("/admin/finanzen/budget").text
+        r = c.post("/admin/bank/refresh", data={"back": "/admin/finanzen/budget"})
+        assert r.url.path == "/admin/finanzen/budget" and "1 Umsätze + 1 vorgemerkt abgerufen" in r.text
         assert "vorgemerkt" in r.text
         with SessionLocal() as s:
             p = s.query(FinTxn).filter(FinTxn.pending.is_(True)).one()
@@ -387,7 +387,7 @@ def test_pending_refresh_and_booking_replaces_pending():
         BANK.pending = {}
         BANK.camt[GIRO] = camt(GIRO, [{"amount": -42.5, "purpose": "REWE SAGT DANKE", "name": "REWE", "other": SPAR},
                                       {**amazon, "date": "2026-11-19"}], None, ("2026-11-19", 957.51))
-        c.post("/admin/bank/refresh", data={"back": "/admin/finanzen"})
+        c.post("/admin/bank/refresh", data={"back": "/admin/finanzen/budget"})
         with SessionLocal() as s:
             rows = s.query(FinTxn).order_by(FinTxn.id).all()
             assert len(rows) == 2 and not any(r.pending for r in rows)

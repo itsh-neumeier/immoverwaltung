@@ -45,10 +45,14 @@
     {{ nav_link('/admin/waste', 'Abfallkalender') }}
   </div></details>
   <details class="nav-group{{ ' active' if in_fin }}"><summary>💶 Finanzen</summary><div class="nav-menu">
+    {% if is_super_nav %}{{ nav_link('/admin/finanzen', 'Übersicht', true) }}
+    {{ nav_link('/admin/finanzen/konto', 'Umsätze') }}
+    {{ nav_link('/admin/finanzen/zahlung', 'Zahlungsverkehr') }}
+    {{ nav_link('/admin/finanzen/budget', 'Budget & Spielraum') }}{% endif %}
     {{ nav_link('/admin/reserves', 'Rücklagen & Sammelaufträge') }}
-    {% if is_super_nav %}{{ nav_link('/admin/finanzen', 'Budget & Spielraum') }}
-    {{ nav_link('/admin/bank', 'Bankzugang (FinTS)') }}
-    {{ nav_link('/admin/pruefung', 'Kassenprüfung (KI)') }}{% endif %}
+    {% if is_super_nav %}{{ nav_link('/admin/finanzen/lernen', 'Kategorien & Lernen') }}
+    {{ nav_link('/admin/pruefung', 'Kassenprüfung (KI)') }}
+    {{ nav_link('/admin/bank', 'Bankzugang (FinTS)') }}{% endif %}
   </div></details>
   {% if is_super_nav %}
   <details class="nav-group{{ ' active' if in_sys }}"><summary>⚙️ System</summary><div class="nav-menu">

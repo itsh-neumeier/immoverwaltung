@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Zahlungsverkehr{% endblock %}
+{% block content %}
+<h1>Zahlungsverkehr</h1>
+{% include "_fin_nav.html" %}
+{% if not own %}
+<div class="warn">Für Überweisungen und das Einreichen von Aufträgen zuerst unter <a href="/admin/bank">Bankzugang</a> verbinden.</div>
+{% endif %}
+
+{% include "_transfer_form.html" %}
+
+{% include "_orders.html" %}
+
+{% if log %}
+<h2>Zuletzt eingereicht</h2>
+<div class="card">
+  {% for e in log %}<div class="mini-line"><span class="muted" style="font-size:.85rem">{{ e.t }}</span>
+    <span class="who" {% if e.e %}style="color:var(--danger)"{% endif %}>{{ e.m }}</span><span class="muted">{{ e.bank }}</span></div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

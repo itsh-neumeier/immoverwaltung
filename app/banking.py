@@ -921,11 +921,11 @@ def submit_background(export_id: int, title: str) -> None:
             if job.waiting:
                 cancel(acc.id)
                 _notify(f"{title}: Freigabe verpasst", "Auftrag nicht eingereicht – unter Finanzen → Bankzugang erneut "
-                        "einreichen und per pushTAN freigeben.", f"fints-order-{export_id}", "/admin/bank#auftraege")
+                        "einreichen und per pushTAN freigeben.", f"fints-order-{export_id}", "/admin/finanzen/zahlung#auftraege")
             elif not job.ok:
-                _notify(f"{title}: nicht eingereicht", job.message, f"fints-order-{export_id}", "/admin/bank#auftraege")
+                _notify(f"{title}: nicht eingereicht", job.message, f"fints-order-{export_id}", "/admin/finanzen/zahlung#auftraege")
         except BankError as e:
-            _notify(f"{title}: nicht eingereicht", str(e), f"fints-order-{export_id}", "/admin/bank#auftraege")
+            _notify(f"{title}: nicht eingereicht", str(e), f"fints-order-{export_id}", "/admin/finanzen/zahlung#auftraege")
         except Exception:  # noqa: BLE001
             log.exception("FinTS-Einreichung im Hintergrund")
 
@@ -1146,11 +1146,11 @@ async def export_submit(request: Request, eid: int, s: Session = Depends(get_ses
     ex = s.get(SepaExport, eid)
     if ex is None or not scope.can(ex.building_id):
         raise HTTPException(404)
-    back = _safe_back(str(form.get("back", "")))
+    back = _safe_back(str(form.get("back", ""))) or "/admin/finanzen/zahlung#auftraege"
     if ex.status == "done":
-        return _redirect(back or "/admin/bank#auftraege", "Schon als ausgeführt bestätigt.")
+        return _redirect(back or "/admin/finanzen/zahlung#auftraege", "Schon als ausgeführt bestätigt.")
     if not _confirmed(form):
-        return _redirect(back or "/admin/bank#auftraege", "Nicht eingereicht – zur Bestätigung „AUSFÜHREN“ eingeben.")
+        return _redirect(back or "/admin/finanzen/zahlung#auftraege", "Nicht eingereicht – zur Bestätigung „AUSFÜHREN“ eingeben.")
     try:
         order = order_for_export(s, ex)
         if form.get("now"):
@@ -1162,7 +1162,7 @@ async def export_submit(request: Request, eid: int, s: Session = Depends(get_ses
         job = start(s, acc, "order", steps, _pin(acc, form), f"Auftrag {order.label}", _user(request),
                     {"order": order, "back": back})
     except (BankError, sepa.SepaError, ET.ParseError) as e:
-        return _redirect(back or "/admin/bank#auftraege", f"Nicht eingereicht: {e}")
+        return _redirect(back or "/admin/finanzen/zahlung#auftraege", f"Nicht eingereicht: {e}")
     return _job_redirect(acc, job)
 
 
@@ -1198,7 +1198,7 @@ async def transfer(request: Request, s: Session = Depends(get_session)):
     form = await request.form()
     src = sepa.normalize_iban(str(form.get("from", "")))
     acc = access_for_iban(s, src)
-    back = "/admin/bank#uebertrag"
+    back = "/admin/finanzen/zahlung#uebertrag"
     if acc is None:
         return _redirect(back, "Auftraggeberkonto unbekannt.")
     if not _confirmed(form):
@@ -1233,7 +1233,8 @@ async def transfer(request: Request, s: Session = Depends(get_session)):
         if amount <= 0:
             raise BankError("Betrag muss positiv sein.")
         steps = order_steps(acc, order)
-        job = start(s, acc, "order", steps, _pin(acc, form), order.label, _user(request), {"order": order})
+        job = start(s, acc, "order", steps, _pin(acc, form), order.label, _user(request),
+                    {"order": order, "back": "/admin/finanzen/zahlung"})
     except (BankError, sepa.SepaError) as e:
         return _redirect(back, f"Nicht eingereicht: {e}")
     return _job_redirect(acc, job)

@@ -1,0 +1,34 @@
+{% if own %}
+<h2 id="uebertrag">Übertrag / Überweisung</h2>
+<form method="post" action="/admin/bank/transfer" class="card" data-confirm="Die Überweisung bzw. der Übertrag wird bei der Bank eingereicht.">
+  <p class="muted" style="margin-top:0">z. B. vom Girokonto aufs Aktivsparen (und zurück, falls die Bank das per FinTS erlaubt).</p>
+  <div class="grid">
+    <div><label>Von</label><select name="from" required>
+      {% for a, x in own %}<option value="{{ x.iban }}">{{ acct_name(x.iban, x.type or 'Konto') }} · {{ fmt_iban(x.iban) }}</option>{% endfor %}
+    </select></div>
+    <div><label>An</label><select name="to" id="tf-to">
+      {% for a, x in own %}<option value="{{ x.iban }}">{{ acct_name(x.iban, x.type or 'Konto') }} · {{ fmt_iban(x.iban) }}</option>{% endfor %}
+      <option value="other">anderes Konto …</option>
+    </select></div>
+  </div>
+  <div class="grid" id="tf-other" hidden>
+    <div><label>Empfänger</label><input type="text" name="to_name" maxlength="70"></div>
+    <div><label>IBAN</label><input type="text" name="to_iban"></div>
+    <div><label>BIC (optional)</label><input type="text" name="to_bic" maxlength="11"></div>
+  </div>
+  <div class="grid">
+    <div><label>Betrag (€)</label><input type="text" name="amount" inputmode="decimal" required></div>
+    <div><label>Verwendungszweck</label><input type="text" name="purpose" maxlength="140" placeholder="UEBERTRAG"></div>
+    <div><label>Ausführung (leer = sofort)</label><input type="date" name="exec_date" min="{{ today.isoformat() }}"></div>
+  </div>
+  {% if not own[0][0].pin %}<label>PIN</label><input type="password" name="pin" autocomplete="off" style="max-width:12rem">{% endif %}
+  <button>Mit TAN freigeben</button>
+</form>
+<script>
+(() => { const s = document.getElementById('tf-to'), o = document.getElementById('tf-other'),
+  src = document.querySelector('select[name=from]');
+  const f = () => { o.hidden = s.value !== 'other'; };
+  const other = () => { if (s.value === src.value) { const opt = [...s.options].find(x => x.value !== src.value); if (opt) s.value = opt.value; } f(); };
+  s.addEventListener('change', f); src.addEventListener('change', other); other(); })();
+</script>
+{% endif %}

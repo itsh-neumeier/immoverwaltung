@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Finanzen{% endblock %}
 {% block content %}
-<h1>Finanzen</h1>
+<h1>Budget &amp; Spielraum</h1>
+{% include "_fin_nav.html" %}
 {% include "_refresh.html" %}
-{% if accs %}<div class="acct-list">{% for a in accs %}<a href="/admin/finanzen/konto/{{ a.iban }}"><b>{{ a.name }}</b>
-  <span class="muted" style="font-size:.85rem">…{{ a.iban[-6:] }}{% if a.balance is defined %} · <span {% if a.balance < 0 %}style="color:var(--danger)"{% endif %}>{{ a.balance|eur }}</span>{% endif %}</span></a>{% endfor %}</div>{% endif %}
 <p class="muted">Wie viel kann ich bis {{ 'zum nächsten Gehalt' if d.mode == 'seit Gehaltseingang' else 'Monatsende' }} noch
 ausgeben, ohne ins Minus zu gehen? Grundlage: Kontoauszug des Hauptkontos (CAMT/CSV), Budgets je Kategorie und erkannte
 regelmäßige Einnahmen und Fixkosten.</p>

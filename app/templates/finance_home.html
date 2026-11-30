@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Finanzen{% endblock %}
+{% block content %}
+<h1>Finanzen</h1>
+{% include "_fin_nav.html" %}
+{% include "_refresh.html" %}
+
+{% if not has_access %}
+<div class="warn">Noch kein Bankzugang – unter <a href="/admin/bank">Bankzugang</a> verbinden, dann erscheinen hier alle Konten mit Salden
+und Umsätzen. Bis dahin: Kontoauszug unter <a href="/admin/finanzen/budget#import">Budget &amp; Spielraum</a> hochladen.</div>
+{% endif %}
+
+<div class="fin-kpis">
+  <div class="kpi-box"><div class="muted">Guthaben</div><div class="v">{{ assets|eur }}</div>
+    {% if pending %}<div class="muted" style="font-size:.85rem">vorgemerkt {{ pending|eur }}</div>{% endif %}</div>
+  {% if loans %}<div class="kpi-box"><div class="muted">Kredite &amp; Darlehen</div><div class="v" style="color:var(--danger)">{{ loans|eur }}</div></div>
+  <div class="kpi-box"><div class="muted">Netto</div><div class="v">{{ net|eur }}</div></div>{% endif %}
+  <div class="kpi-box"><div class="muted">Spielraum bis {{ d.end.strftime('%d.%m.') }}</div>
+    <div class="v" style="color:{{ 'var(--danger)' if d.room is not none and d.room < 0 else 'var(--ok)' }}">{{ d.room|eur if d.room is not none else '–' }}</div>
+    {% if d.per_day is not none and d.per_day > 0 %}<div class="muted" style="font-size:.85rem">{{ d.per_day|eur }} pro Tag</div>{% endif %}</div>
+</div>
+
+{% for key, title in groups %}{% if grouped[key] %}
+<h2>{{ title }}</h2>
+<div class="acct-tiles">
+  {% for a in grouped[key] %}
+  <a class="acct-tile" href="/admin/finanzen/konto/{{ a.iban }}">
+    <div class="nm">{{ a.name }}</div>
+    <div class="sub">{{ fmt_iban(a.iban) }}{% if a.owner %} · {{ a.owner }}{% endif %}</div>
+    <div class="bal" {% if a.balance is defined and a.balance < 0 %}style="color:var(--danger)"{% endif %}>{{ a.balance|eur if a.balance is defined else '–' }}</div>
+    <div class="sub">{% if a.balance_date %}Stand {{ a.balance_date[8:10] }}.{{ a.balance_date[5:7] }}.{% endif %}{% if a.pending_count %} · {{ a.pending_count }} vorgemerkt {{ a.pending|eur }}{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}{% endfor %}
+
+<div class="home-grid">
+  <div>
+    <h2>Letzte Umsätze</h2>
+    <div class="card">
+      {% for t in latest %}{% set other = nm.get(t.iban) %}
+      <a class="mini-line" href="/admin/finanzen/konto/{{ t.account_iban }}" style="text-decoration:none;color:inherit">
+        <span class="muted" style="font-size:.85rem">{{ t.booking_date.strftime('%d.%m.') if t.booking_date else '' }}</span>
+        <span class="who"><b>{{ ('🏦 ' ~ other) if other else (t.name or t.purpose[:40]) }}</b>
+          <span class="muted"> · {{ '←' if t.amount > 0 else '→' }} {{ nm.get(t.account_iban, '…' ~ t.account_iban[-4:]) }}</span>
+          {% if t.pending %}<span class="badge" style="background:#fef3c7;color:#92400e">vorgemerkt</span>{% endif %}</span>
+        <b style="color:{{ 'var(--ok)' if t.amount > 0 else 'inherit' }}">{{ t.amount|eur }}</b>
+      </a>
+      {% else %}<p class="muted">Noch keine Umsätze – „Jetzt aktualisieren“.</p>{% endfor %}
+    </div>
+  </div>
+  <div>
+    <h2>Auf einen Blick</h2>
+    <div class="card">
+      <p style="margin-top:0"><b>💸 Zahlungsverkehr</b><br>
+        {% if exports %}<a href="/admin/finanzen/zahlung#auftraege">{{ exports|length }} offene Aufträge der App</a>{% else %}<span class="muted">keine offenen Aufträge</span>{% endif %}
+        · <a href="/admin/finanzen/zahlung#uebertrag">Überweisen</a></p>
+      {% for r in res %}
+      <p><b>🏦 Rücklagen {{ r.bld.code or r.bld.name }}</b><br>
+        Töpfe {{ r.total|eur }}{% if r.bank is not none %} · Konto {{ r.bank|eur }}{% endif %}<br>
+        {% if r.negative %}<a href="/admin/reserves?building={{ r.bld.id }}" style="color:var(--danger)">{{ r.negative|length }} Töpfe im Minus</a>{% endif %}
+        {% if r.diff and (r.diff > 0.99 or r.diff < -0.99) %} · <span class="muted">Differenz {{ r.diff|eur }}</span>{% endif %}
+        {% if not r.negative and not (r.diff and (r.diff > 0.99 or r.diff < -0.99)) %}<span style="color:var(--ok)">✓ stimmig</span>{% endif %}</p>
+      {% endfor %}
+      <p><b>📊 Budgets</b>
+        {% for b in d.budgets if b.cat.budget %}{% if loop.index <= 5 %}
+        <span style="display:block;margin-top:6px;font-size:.9rem">{{ b.cat.name }} <span class="muted">{{ b.used|eur }} / {{ b.cat.budget|eur }}</span>
+          <span class="bar"><i class="{{ 'over' if b.used > b.cat.budget }}" style="width:{{ b.pct }}%"></i></span></span>
+        {% endif %}{% else %}<br><span class="muted">noch keine Limits – <a href="/admin/finanzen/budget#budgets">setzen</a></span>{% endfor %}</p>
+      <p style="margin-bottom:0"><b>🔎 Kassenprüfung</b><br>
+        {% if audit %}<a href="/admin/pruefung/{{ audit.id }}">{{ {'in_ordnung': '✅ In Ordnung', 'hinweise': 'ℹ️ Hinweise', 'kritisch': '⚠️ Kritisch'}.get(audit.verdict, audit.verdict) }}</a>
+        <span class="muted">vom {{ audit.created_at.strftime('%d.%m.%Y') }} · {{ audit.findings|length - (audit.done or [])|length }} offen</span>
+        {% else %}<a href="/admin/pruefung">jetzt prüfen</a>{% endif %}</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

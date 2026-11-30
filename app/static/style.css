@@ -17,7 +17,7 @@ th{font-size:.82rem;color:var(--muted);font-weight:600}
 td.r,th.r{text-align:right;white-space:nowrap}
 .scroll{overflow-x:auto}
 label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 3px}
-input[type=text],input[type=number],input[type=date],input[type=password],select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:inherit}
+input[type=text],input[type=number],input[type=date],input[type=password],input[type=search],input[type=url],select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:inherit}
 textarea{min-height:70px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
 .btn,button{display:inline-block;padding:8px 14px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
@@ -118,7 +118,7 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
   th,td{padding:6px 6px}
   .grid{grid-template-columns:1fr}
   .btn,button{padding:10px 14px}
-  input[type=text],input[type=number],input[type=date],input[type=password],select,textarea{font-size:16px} /* kein Auto-Zoom auf iOS */
+  input[type=text],input[type=number],input[type=date],input[type=password],input[type=search],input[type=url],select,textarea{font-size:16px} /* kein Auto-Zoom auf iOS */
 }
 html.standalone footer.ver{padding-bottom:max(18px,env(safe-area-inset-bottom))}
 .inline-test{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
@@ -294,3 +294,28 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 .acct-list{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
 .acct-list a{display:block;border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-decoration:none;color:inherit;background:var(--card)}
 .acct-list a b{display:block}
+/* Finanzen wie ein Online-Banking: Reiter, Kontokacheln */
+.fin-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 0 16px;padding-bottom:0;scrollbar-width:thin}
+.fin-tabs a{white-space:nowrap;padding:8px 12px;border-radius:8px 8px 0 0;text-decoration:none;color:var(--muted);border-bottom:3px solid transparent}
+.fin-tabs a.on{color:var(--fg);border-bottom-color:var(--accent);font-weight:600}
+.fin-tabs a:hover{color:var(--fg)}
+.fin-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.fin-kpis .kpi-box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.fin-kpis .kpi-box .v{font-size:1.5rem;font-weight:700;margin-top:4px}
+.acct-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:18px}
+.acct-tile{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-decoration:none;color:inherit}
+.acct-tile:hover{border-color:var(--accent)}
+.acct-tile .nm{font-weight:600}
+.acct-tile .bal{font-size:1.25rem;font-weight:700;margin-top:6px}
+.acct-tile .sub{font-size:.82rem;color:var(--muted)}
+.home-grid{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+@media (max-width:900px){.home-grid{grid-template-columns:1fr}}
+.mini-line{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.92rem;align-items:center}
+.mini-line:last-child{border-bottom:none}
+.mini-line .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:7px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:3px}
+.bar > i{display:block;height:100%;background:var(--accent)}
+.bar > i.over{background:var(--danger)}
+.konto-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.konto-filter select,.konto-filter input{width:auto;min-width:9rem;max-width:22rem}
+.konto-filter input[type=search]{min-width:14rem}

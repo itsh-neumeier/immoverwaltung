@@ -1,0 +1,13 @@
+{% set fp = request.url.path %}
+{% set me_ = request.state.user %}
+{% if not request.state.auth_enabled or (me_ and me_.is_super) %}
+<nav class="fin-tabs" aria-label="Finanzen">
+  {% for href, label, exact in [('/admin/finanzen', '🏠 Übersicht', true), ('/admin/finanzen/konto', '📄 Umsätze', false),
+      ('/admin/finanzen/zahlung', '💸 Zahlungsverkehr', false), ('/admin/finanzen/budget', '📊 Budget & Spielraum', false),
+      ('/admin/reserves', '🏦 Rücklagen', false), ('/admin/finanzen/lernen', '🧠 Kategorien', false),
+      ('/admin/pruefung', '🔎 Kassenprüfung', false), ('/admin/bank', '⚙️ Bankzugang', false)] %}
+  {% set on = (fp == href) if exact else fp.startswith(href) %}
+  <a href="{{ href }}" class="{{ 'on' if on }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}

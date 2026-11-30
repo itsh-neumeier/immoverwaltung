@@ -122,6 +122,16 @@ def accounts_list(s: Session) -> list[dict]:
     return out
 
 
+@router.get("/admin/finanzen/konto")
+def account_default(s: Session = Depends(get_session)):
+    from .finance import finance_iban
+
+    accs = accounts_list(s)
+    iban = finance_iban(s) if any(a["iban"] == finance_iban(s) for a in accs) else (accs[0]["iban"] if accs else "")
+    return _redirect(f"/admin/finanzen/konto/{iban}" if iban else "/admin/bank",
+                     "" if iban else "Noch kein Konto – Bankzugang einrichten.")
+
+
 @router.get("/admin/finanzen/konto/{iban}", response_class=HTMLResponse)
 def account_page(request: Request, iban: str, q: str = "", tage: int = 90, s: Session = Depends(get_session)):
     iban = sepa.normalize_iban(iban)
@@ -139,7 +149,7 @@ def account_page(request: Request, iban: str, q: str = "", tage: int = 90, s: Se
     total = s.query(AccountTxn).filter(AccountTxn.account_iban == iban).count()
     from .banking import refresh_info
 
-    return _page(request, "konto.html", me=me, accs=accs, rows=rows, q=q, tage=tage, total=total, nm=names(s),
+    return _page(request, "konto.html", acct=me, accs=accs, rows=rows, q=q, tage=tage, total=total, nm=names(s),
                  fmt_iban=sepa.format_iban, bank_refresh=refresh_info(s),
                  refresh_back=f"/admin/finanzen/konto/{iban}")
 
@@ -159,3 +169,63 @@ async def save_names(request: Request, aid: int, s: Session = Depends(get_sessio
     s.commit()
     invalidate()
     return _redirect(f"/admin/bank#bank-{aid}", "Kontonamen gespeichert")
+
+
+# --------------------------------------------------------------------------- Online-Banking: Übersicht, Zahlungsverkehr
+def group(x: dict) -> str:
+    t = (x.get("type") or "").lower()
+    pr = f"{x.get('product', '')} {x.get('alias', '')}".lower()
+    if "darlehen" in t or "kredit" in t or "darlehen" in pr or "baudarlehen" in pr:
+        return "kredite"
+    if any(k in t for k in ("spar", "festgeld", "depot")) or any(k in pr for k in ("spar", "tagesgeld", "festgeld")):
+        return "sparen"
+    return "konten"
+
+
+GROUPS = [("konten", "Girokonten"), ("sparen", "Spar- & Tagesgeldkonten"), ("kredite", "Kredite & Darlehen")]
+
+
+@router.get("/admin/finanzen", response_class=HTMLResponse)
+def home(request: Request, s: Session = Depends(get_session)):
+    from . import banking, finance, reserves
+    from .db import AuditReport
+
+    accs = accounts_list(s)
+    grouped = {k: [a for a in accs if group(a) == k] for k, _ in GROUPS}
+    bal = [a for a in accs if a.get("balance") is not None]
+    assets = round(sum(a["balance"] for a in bal if group(a) != "kredite" and a["balance"] > 0), 2)
+    loans = round(sum(a["balance"] for a in bal if group(a) == "kredite"), 2)
+    pending = round(sum(a.get("pending") or 0 for a in accs), 2)
+    latest = s.query(AccountTxn).order_by(AccountTxn.pending.desc(), AccountTxn.booking_date.desc(),
+                                          AccountTxn.id.desc()).limit(12).all()
+    finance.seed(s)
+    d = finance.overview(s)
+    res = []
+    for b in s.query(Building).order_by(Building.id):
+        if not b.reserve_iban:
+            continue
+        rows = reserves.balances(s, b)
+        total = round(sum(r["total"] for r in rows), 2)
+        res.append({"bld": b, "total": total, "bank": b.bank_reserve_balance,
+                    "negative": [r for r in rows if r["total"] < -0.005 and not r["ref"].startswith("kr:")],
+                    "diff": round(b.bank_reserve_balance - total, 2) if b.bank_reserve_balance is not None else None})
+    return _page(request, "finance_home.html", grouped=grouped, groups=GROUPS, assets=assets, loans=loans,
+                 net=round(assets + loans, 2), pending=pending, latest=latest, nm=names(s), d=d, res=res,
+                 exports=banking.open_exports(s), audit=s.query(AuditReport).order_by(AuditReport.id.desc()).first(),
+                 fmt_iban=sepa.format_iban, bank_refresh=banking.refresh_info(s), refresh_back="/admin/finanzen",
+                 has_access=s.query(BankAccess).first() is not None)
+
+
+@router.get("/admin/finanzen/zahlung", response_class=HTMLResponse)
+def payments(request: Request, s: Session = Depends(get_session)):
+    """Zahlungsverkehr: Überweisung/Übertrag und offene Aufträge der App."""
+    from . import banking
+
+    accesses = s.query(BankAccess).order_by(BankAccess.id).all()
+    own = [(a, x) for a in accesses for x in (a.accounts or [])]
+    log = sorted(([dict(e, bank=a.name) for a in accesses for e in (a.log or [])
+                   if any(k in e.get("m", "") for k in ("Auftrag", "Übertrag", "Überweisung", "Auffüllen", "eingereicht"))]),
+                 key=lambda e: e["t"][6:10] + e["t"][3:5] + e["t"][0:2] + e["t"][11:], reverse=True)[:20]
+    return _page(request, "zahlung.html", own=own, exports=banking.open_exports(s), de=banking._de,
+                 fmt_iban=sepa.format_iban, today=date.today(), log=log, bank_refresh=banking.refresh_info(s),
+                 refresh_back="/admin/finanzen/zahlung")
