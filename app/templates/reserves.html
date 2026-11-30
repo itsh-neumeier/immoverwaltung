@@ -239,6 +239,51 @@ z. B. „Trinkwasser“ oder „IPTV“ das Häkchen <b>„Rücklage bilden“</
 
 
 {% if refunds or is_super %}
+<h2 id="selbstkredit">💳 Selbstkredit aus den Rücklagen</h2>
+<div class="card">
+  <p class="muted" style="margin-top:0">Kurzfristig Geld aus den freien Rücklagen aufs Hauptkonto leihen und in höchstens {{ loan_max }} Monatsraten
+  über den monatlichen Sammelauftrag zurückzahlen. Erlaubt nur, wenn das Geld frei ist (Freies Vermögen bzw. nicht zugeordnet,
+  abzüglich laufender Selbstkredite) und die Rate in den durchschnittlichen Monatsüberschuss des Hauptkontos passt.</p>
+  <div class="finding-values" style="margin-bottom:8px">
+    <span>frei verfügbar: <b>{{ loan_info.available|eur }}</b></span>
+    <span>Monatsüberschuss Ø 3 Monate: <b>{{ loan_info.surplus|eur if loan_info.surplus is not none else 'nicht prüfbar' }}</b></span>
+    {% if loan_info.other_rates %}<span>laufende Raten: <b>{{ loan_info.other_rates|eur }}</b>/Monat</span>{% endif %}
+  </div>
+  {% if is_super %}
+  <form method="post" action="/admin/reserves/loan" class="grid" data-confirm="Selbstkredit: Der Betrag wird vom Rücklagenkonto aufs Hauptkonto ausgezahlt (per FinTS), die Raten laufen ab nächstem Monat im Sammelauftrag.">
+    <input type="hidden" name="building" value="{{ bld.id }}">
+    <div><label>Wofür</label><input type="text" name="name" maxlength="40" placeholder="z. B. Überbrückung Dezember"></div>
+    <div><label>Betrag (€)</label><input type="text" name="amount" inputmode="decimal" id="ln-amount" required></div>
+    <div><label>Laufzeit</label><select name="months" id="ln-months">{% for m in range(1, loan_max + 1) %}<option value="{{ m }}" {% if m == 3 %}selected{% endif %}>{{ m }} Monat{{ 'e' if m > 1 }}</option>{% endfor %}</select></div>
+    <div><label>&nbsp;</label><button {% if loan_info.available <= 0 %}disabled{% endif %}>💳 Leihen &amp; auszahlen</button>
+      <div class="muted" id="ln-rate" style="font-size:.9rem"></div></div>
+  </form>
+  <script>
+  (() => { const a = document.getElementById('ln-amount'), m = document.getElementById('ln-months'), o = document.getElementById('ln-rate');
+    const surplus = {{ loan_info.surplus if loan_info.surplus is not none else 'null' }}, other = {{ loan_info.other_rates }};
+    const f = () => { const v = parseFloat((a.value || '').replace(/\./g, '').replace(',', '.')) || 0, n = +m.value;
+      if (!v) { o.textContent = ''; return; }
+      const r = Math.round(v / n * 100) / 100; o.textContent = n + ' × ' + r.toLocaleString('de-DE', {minimumFractionDigits: 2}) + ' €' +
+        (surplus !== null && r + other > surplus ? ' – passt nicht in den Monatsüberschuss' : ''); };
+    a.addEventListener('input', f); m.addEventListener('change', f); })();
+  </script>
+  {% endif %}
+  {% if loans %}
+  <div class="scroll" style="margin-top:10px"><table>
+    <tr><th>Selbstkredit</th><th class="r">Betrag</th><th>Raten</th><th class="r">getilgt</th><th class="r">offen</th><th>Status</th><th></th></tr>
+    {% for ln, st in loans %}
+    <tr><td>{{ ln.name }}<br><span class="muted" style="font-size:.85rem">{{ ln.created_at.strftime('%d.%m.%Y') }}</span></td>
+      <td class="r">{{ ln.amount|eur }}</td>
+      <td>{{ st.rates|length }} × {{ st.rates[0]|eur }} ab {{ ln.start[5:] }}/{{ ln.start[:4] }}</td>
+      <td class="r">{{ st.repaid|eur }}<span class="bar"><i style="width:{{ ((st.repaid / ln.amount * 100) if ln.amount else 0)|round|int }}%"></i></span></td>
+      <td class="r">{{ st.open|eur if st.paid_out else ln.amount|eur }}</td>
+      <td>{{ {'offen': 'wird ausgezahlt', 'laufend': 'läuft', 'getilgt': '✓ getilgt'}.get(ln.status, ln.status) }}</td>
+      <td>{% if ln.status != 'getilgt' and not st.repaid %}<form method="post" action="/admin/reserves/loan/{{ ln.id }}/cancel" onsubmit="return confirm('Selbstkredit verwerfen? Nur wenn die Auszahlung NICHT ausgeführt wurde.')"><button class="sec small">verwerfen</button></form>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
+</div>
+
 <h2 id="gutschriften">Offene Gutschriften – Rechnungen vom Hauptkonto</h2>
 <form method="post" action="/admin/reserves/refunds/export" class="card" {% if bld.fints_submit is not false and (bld.reserve_iban or '')|replace(' ', '')|upper in fints %}data-confirm="Die Gutschrift wird sofort per FinTS bei der Bank eingereicht (Rücklagenkonto → Hauptkonto, danach pushTAN-Freigabe)."{% endif %}>
   <input type="hidden" name="building" value="{{ bld.id }}">

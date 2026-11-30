@@ -135,6 +135,12 @@ def positions(s: Session, building: Optional[Building] = None) -> dict[str, Posi
     for p in plans(s, building, active_only=True) if building is not None else []:
         out[f"rp:{p.id}"] = Position(f"rp:{p.id}", p.name, (p.label or p.name).upper(),
                                      keyword_groups(p.label, p.name, explicit=p.keywords or ""))
+    if building is not None:
+        from .db import SelfLoan
+
+        for ln in s.query(SelfLoan).filter(SelfLoan.building_id == building.id, SelfLoan.status != "getilgt"):
+            out[f"kr:{ln.id}"] = Position(f"kr:{ln.id}", f"Selbstkredit · {ln.name}", f"SELBSTKREDIT {ln.name}".upper(),
+                                          [["SELBSTKREDIT", *tokens(ln.name)[:2]]])
     return out
 
 
@@ -143,6 +149,9 @@ def all_positions(s: Session) -> dict[str, str]:
     names = {f"fc:{f.id}": f.name for f in s.query(FixedCost)}
     names.update({f"al:{a.id}": a.name for a in s.query(Allocation)})
     names.update({f"rp:{p.id}": p.name for p in s.query(ReservePlan)})
+    from .db import SelfLoan
+
+    names.update({f"kr:{ln.id}": f"Selbstkredit · {ln.name}" for ln in s.query(SelfLoan)})
     names[ARCHIVE] = "Archiv (gelöschte Töpfe)"
     return names
 
@@ -210,8 +219,125 @@ def plan_pending(s: Session, building: Building, today: Optional[date] = None) -
 
 
 def pending(s: Session, building: Building) -> list[Item]:
-    """Offene Zuführungen: aus Abrechnungen (je Abrechnung × Partei × Position) und aus festen Rücklagen."""
-    return billing_pending(s, building) + plan_pending(s, building)
+    """Offene Zuführungen: aus Abrechnungen (je Abrechnung × Partei × Position), festen Rücklagen, Selbstkrediten."""
+    return billing_pending(s, building) + plan_pending(s, building) + loan_pending(s, building)
+
+
+# --------------------------------------------------------------------------- Selbstkredit
+LOAN_MAX_MONTHS = 4
+
+
+def loan_rates(ln) -> list[float]:
+    """Monatsraten (Rest in der letzten Rate, centgenau)."""
+    n = max(1, min(LOAN_MAX_MONTHS, ln.months or 1))
+    rate = round(ln.amount / n, 2)
+    return [rate] * (n - 1) + [round(ln.amount - rate * (n - 1), 2)]
+
+
+def loan_state(s: Session, ln) -> dict:
+    es = s.query(ReserveEntry).filter(ReserveEntry.ref == f"kr:{ln.id}").all()
+    paid_out = round(-sum(e.amount for e in es if e.amount < 0), 2)
+    repaid = round(sum(e.amount for e in es if e.amount > 0 and e.export_id not in open_exports_any(s)), 2)
+    done = {e.period for e in es if e.kind == "in" and e.period}
+    return {"paid_out": paid_out, "repaid": repaid, "open": round(paid_out - repaid, 2), "done": done,
+            "rates": loan_rates(ln)}
+
+
+def open_exports_any(s: Session) -> set:
+    return {e.id for e in s.query(SepaExport.id).filter(SepaExport.status == "open")}
+
+
+def loan_pending(s: Session, building: Building, today: Optional[date] = None) -> list[Item]:
+    """Fällige Tilgungsraten der Selbstkredite (wie feste Rücklagen, ab dem Monat nach der Auszahlung)."""
+    from .db import SelfLoan
+
+    now = (today or date.today()).replace(day=1)
+    items = []
+    for ln in s.query(SelfLoan).filter(SelfLoan.building_id == building.id, SelfLoan.status == "laufend"):
+        start = _month(ln.start)
+        if start is None:
+            continue
+        ref = f"kr:{ln.id}"
+        done = {e.period for e in s.query(ReserveEntry).filter(ReserveEntry.ref == ref, ReserveEntry.kind == "in")}
+        rates = loan_rates(ln)
+        pos = Position(ref, f"Selbstkredit · {ln.name}", f"SELBSTKREDIT {ln.name}".upper())
+        for i, rate in enumerate(rates, 1):
+            m = _add_months(start, i - 1)
+            if m > now:
+                break
+            if m.strftime("%Y-%m") in done:
+                continue
+            purpose = sepa.clean(f"SELBSTKREDIT TILGUNG {ln.name} RATE {i}/{len(rates)} {m:%m/%Y} {_de(rate)} EUR",
+                                 140, umlauts=False).upper()
+            items.append(Item(f"{ref}:{m:%Y-%m}", None, None, pos, rate, purpose, month=m,
+                              period_text=f"Rate {i}/{len(rates)}"))
+    return items
+
+
+def loan_tick(s: Session, building: Building) -> None:
+    """Vollständig getilgte Selbstkredite abschließen."""
+    from .db import SelfLoan
+
+    for ln in s.query(SelfLoan).filter(SelfLoan.building_id == building.id, SelfLoan.status == "laufend"):
+        st = loan_state(s, ln)
+        if st["paid_out"] and st["open"] <= 0.005:
+            ln.status = "getilgt"
+    s.commit()
+
+
+def monthly_surplus(s: Session, months: int = 3, today: Optional[date] = None) -> Optional[float]:
+    """Durchschnittlicher Überschuss des Hauptkontos (Eingänge − Ausgänge, inkl. Rücklagen-Zuführungen) der letzten
+    vollen Monate – ob die Raten tragbar sind. None, wenn zu wenige Umsätze vorliegen."""
+    from . import finance
+    from .db import FinTxn
+
+    iban = finance.finance_iban(s)
+    if not iban:
+        return None
+    today = today or date.today()
+    end = today.replace(day=1)
+    start = _add_months(end, -months)
+    sums = defaultdict(float)
+    for t in s.query(FinTxn).filter(FinTxn.account_iban == iban, FinTxn.booking_date >= start,
+                                    FinTxn.booking_date < end, FinTxn.pending.isnot(True)):
+        sums[t.booking_date.strftime("%Y-%m")] += t.amount
+    if len(sums) < min(2, months):
+        return None
+    return round(sum(sums.values()) / months, 2)
+
+
+def loan_check(s: Session, bld: Building, amount: float, months: int, exclude_id: int = 0) -> dict:
+    """Darf ich mir das leihen? Verfügbar in den Rücklagen, tragbare Rate, höchstens 4 Monate."""
+    from .db import SelfLoan
+
+    problems = []
+    months = int(months or 0)
+    if not 1 <= months <= LOAN_MAX_MONTHS:
+        problems.append(f"Laufzeit 1 bis {LOAN_MAX_MONTHS} Monate.")
+    if amount <= 0:
+        problems.append("Betrag muss größer 0 sein.")
+    bal = balances(s, bld)
+    free_ref = free_pot(s, bld)
+    free = next((r["total"] for r in bal if r["ref"] == free_ref), 0.0) if free_ref else 0.0
+    diff = round(bld.bank_reserve_balance - sum(r["total"] for r in bal), 2) if bld.bank_reserve_balance is not None else 0.0
+    loans = [ln for ln in s.query(SelfLoan).filter(SelfLoan.building_id == bld.id, SelfLoan.status != "getilgt")
+             if ln.id != exclude_id]
+    outstanding = round(sum(loan_state(s, ln)["open"] if ln.status == "laufend" else ln.amount for ln in loans), 2)
+    available = round(max(0.0, free) + max(0.0, diff) - outstanding, 2)
+    if amount > available + 0.005:
+        problems.append(f"Nur {_de(max(available, 0))} € frei verfügbar (Freies Vermögen {_de(free)} € + nicht zugeordnet "
+                        f"{_de(max(diff, 0))} € − laufende Selbstkredite {_de(outstanding)} €).")
+    rate = round(amount / months, 2) if months else amount
+    other_rates = round(sum(loan_rates(ln)[0] for ln in loans), 2)
+    surplus = monthly_surplus(s)
+    if surplus is None:
+        problems.append("Tragbarkeit nicht prüfbar – zu wenige Umsätze des Hauptkontos (mind. 2 volle Monate).")
+    elif rate + other_rates > surplus + 0.005:
+        problems.append(f"Rate {_de(rate)} €" + (f" + laufende Raten {_de(other_rates)} €" if other_rates else "")
+                        + f" übersteigt den durchschnittlichen Monatsüberschuss von {_de(surplus)} € – kürzer leihen "
+                        "oder weniger Betrag.")
+    return {"ok": not problems, "problems": problems, "available": available, "free": free, "diff": diff,
+            "outstanding": outstanding, "rate": rate, "other_rates": other_rates, "surplus": surplus}
 
 
 def billing_pending(s: Session, building: Building) -> list[Item]:
@@ -271,6 +397,11 @@ def balances(s: Session, building: Building) -> list[dict]:
             r[k] = round(r[k], 2)
     if (a := rows.get(ARCHIVE)) and not (a["total"] or a["planned_in"] or a["planned_out"]):
         rows.pop(ARCHIVE)  # Archiv nur zeigen, wenn dort (versehentlich) noch Geld liegt
+    pos = positions(s, building)
+    for ref in [r for r in rows if r.startswith("kr:") and r not in pos]:
+        x = rows[ref]
+        if not (x["total"] or x["planned_in"] or x["planned_out"]):
+            rows.pop(ref)  # getilgter Selbstkredit
     return sorted(rows.values(), key=lambda r: r["name"].lower())
 
 
@@ -386,15 +517,21 @@ def reserves_page(request: Request, building: int = 0, dl: int = 0, plan: int = 
         problems.append("Girokonto und Rücklagenkonto sind identisch.")
     parties = {p.id: p for p in s.query(Party)}
     open_ids = open_exports(s, bld)
+    loan_tick(s, bld)
     bal = balances(s, bld)
     pots_total = round(sum(r["total"] for r in bal), 2)
     free = round(bld.bank_reserve_balance - pots_total, 2) if bld.bank_reserve_balance is not None else None
     refunds = open_refunds(s, bld) if scope.is_super() else []
+    from .db import SelfLoan
+
+    loans = [(ln, loan_state(s, ln)) for ln in s.query(SelfLoan).filter(SelfLoan.building_id == bld.id)
+             .order_by(SelfLoan.id.desc())]
+    loan_info = loan_check(s, bld, 0.01, 1)
     cycle = cycle_status(s, bld)
     dl_export = s.get(SepaExport, dl) if dl else None
     if dl_export is not None and dl_export.building_id != bld.id:
         dl_export = None
-    return _page(request, "reserves.html", refunds=refunds, is_super=scope.is_super(), cycle=cycle, dl_export=dl_export, refunds_total=round(sum(r["amount"] for r in refunds
+    return _page(request, "reserves.html", loans=loans, loan_info=loan_info, loan_max=LOAN_MAX_MONTHS, refunds=refunds, is_super=scope.is_super(), cycle=cycle, dl_export=dl_export, refunds_total=round(sum(r["amount"] for r in refunds
                  if not r["probable"]), 2), next_month=_add_months(date.today().replace(day=1), 1).strftime("%Y-%m"),
                  open_ids=open_ids, pick=PICK, surescore=SURE, detected=detect_standing_orders(s, bld),
                  plan_rows=plan_stats(s, bld, bal), pots_total=pots_total, free=free, lines=lines, cands=cands, sure=sure, missing=missing,
@@ -1488,6 +1625,88 @@ async def topup(request: Request, s: Session = Depends(get_session)):
     return banking._job_redirect(acc, job, f"Auffüllen {names[ref]} {_de(amount)} €")
 
 
+@router.post("/admin/reserves/loan")
+async def loan_create(request: Request, s: Session = Depends(get_session)):
+    """Selbstkredit: Auszahlung Rücklagenkonto → Hauptkonto (per FinTS mit „AUSFÜHREN“ bzw. als Datei/Vorlage),
+    Tilgung ab dem Folgemonat über den monatlichen Sammelauftrag."""
+    from .db import SelfLoan
+
+    form = await request.form()
+    bld = _building(s, form.get("building"))
+    back = f"/admin/reserves?building={bld.id}#selbstkredit"
+    name = " ".join(str(form.get("name", "")).split())[:40] or "Überbrückung"
+    amount = round(rnd.parse_float(form.get("amount")) or 0.0, 2)
+    try:
+        months = int(form.get("months") or 0)
+    except ValueError:
+        months = 0
+    chk = loan_check(s, bld, amount, months)
+    if not chk["ok"]:
+        return _redirect(back, "Selbstkredit nicht möglich: " + " ".join(chk["problems"]))
+    if not confirmed(form):
+        return _redirect(back, f"Nicht ausgeführt – zur Bestätigung „{CONFIRM_WORD}“ eingeben.")
+    me = current(request)
+    ln = SelfLoan(building_id=bld.id, name=name, amount=amount, months=months, status="offen",
+                  start=_add_months(date.today().replace(day=1), 1).strftime("%Y-%m"),
+                  created_by=me.display if me else "")
+    s.add(ln)
+    s.flush()
+    ref = f"kr:{ln.id}"
+    purpose = sepa.clean(f"SELBSTKREDIT AUSZAHLUNG {name} {_de(amount)} EUR {months} RATEN AB {ln.start[5:]}/{ln.start[:4]}",
+                         140, umlauts=False).upper()
+    e = ReserveEntry(building_id=bld.id, ref=ref, name=f"Selbstkredit · {name}", booking_date=date.today(),
+                     amount=-amount, kind="out", note=purpose)
+    s.add(e)
+    s.flush()
+    e.e2e = f"KRAUS{ln.id}"
+    exec_date = date.today() if sepa.is_business_day(date.today()) else sepa.next_business_day()
+    try:
+        debtor, creditor = accounts(bld)
+        msg_id, xml = sepa.credit_transfer(creditor, debtor, [sepa.Transfer(amount, purpose, e.e2e)], exec_date,
+                                           bld.sepa_format or "pain.001.001.09")
+    except sepa.SepaError as err:
+        s.rollback()
+        return _redirect(back, f"Nicht erzeugt: {err}")
+    ex = _store_export(s, request, bld, "out", xml, msg_id, exec_date, 1, amount)
+    e.export_id = ln.export_id = ex.id
+    ln.status = "laufend"
+    if bld.reserve_no_file:
+        ex.manual, ex.token = True, new_token(s)
+        ex.manual_purpose = manual_purpose(ex, [(purpose, amount)])
+    s.commit()
+    text = f"Selbstkredit {name}: {_de(amount)} €, {months} Raten à {_de(chk['rate'])} € ab {ln.start[5:]}/{ln.start[:4]}"
+    from . import banking
+
+    acc = banking.access_for_iban(s, bld.reserve_iban)
+    if acc is None:
+        return _redirect(f"/admin/reserves?building={bld.id}&dl={ex.id}", text + " – Auszahlung bitte ausführen (Vorlage oben).")
+    try:
+        acc, job = banking.submit_export(s, ex, me.display if me else "", pin=str(form.get("pin", "") or ""), back=back)
+    except banking.BankError as err:
+        return _redirect(back, f"{text} · nicht per FinTS eingereicht: {err}")
+    return banking._job_redirect(acc, job, text)
+
+
+@router.post("/admin/reserves/loan/{lid}/cancel")
+def loan_cancel(lid: int, s: Session = Depends(get_session)):
+    """Noch nicht ausgezahlten Selbstkredit verwerfen (Auszahlung nicht ausgeführt)."""
+    from .db import SelfLoan
+
+    ln = s.get(SelfLoan, lid)
+    if ln is None or not scope.can(ln.building_id):
+        raise HTTPException(404)
+    back = f"/admin/reserves?building={ln.building_id}#selbstkredit"
+    ex = s.get(SepaExport, ln.export_id) if ln.export_id else None
+    if ex is not None and ex.status == "done":
+        return _redirect(back, "Bereits ausgezahlt – der Kredit wird über die Monatsraten getilgt.")
+    s.query(ReserveEntry).filter(ReserveEntry.ref == f"kr:{ln.id}").delete()
+    if ex is not None:
+        s.delete(ex)
+    s.delete(ln)
+    s.commit()
+    return _redirect(back, "Selbstkredit verworfen.")
+
+
 def repair_mirrors(s: Session, bld: Building) -> int:
     """Gegenbuchungen neu zuordnen: Hauptkonto-Verknüpfungen von Buchungen aus dem Rücklagenkonto lösen und mit der
     Regel „gleicher Zweck zuerst“ neu paaren. Liefert die Zahl geänderter Paarungen."""
@@ -1559,7 +1778,7 @@ def monthly_run(s: Session, bld: Building, today: Optional[date] = None, force: 
         existing = s.query(SepaExport).filter(SepaExport.building_id == bld.id, SepaExport.kind == "in",
                                               SepaExport.created_by == f"Monatslauf {ym}").order_by(SepaExport.id.desc()).first()
     if existing is None:
-        items = billing_pending(s, bld) + plan_pending(s, bld, today=target)
+        items = billing_pending(s, bld) + plan_pending(s, bld, today=target) + loan_pending(s, bld, today=target)
         if not items:
             bld.sepa_mail_last = ym
             s.commit()

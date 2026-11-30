@@ -184,7 +184,9 @@ def collect(s: Session, p: Pseudo) -> tuple[dict, list[dict]]:
                                           "Monatsrate prüfen bzw. fehlende Zuführungen nachholen."))
             else:
                 item["quelle"] = "Nebenkosten (zeitversetzte Zahlung)"
-            if r["total"] < -0.005:
+            if r["ref"].startswith("kr:"):
+                item["quelle"] = "Selbstkredit (wird in Monatsraten getilgt, Minus = offener Betrag)"
+            elif r["total"] < -0.005:
                 negative.append((t, r))
             pots.append(item)
         if negative:
@@ -526,7 +528,7 @@ def list_models(key: str) -> list[str]:
 def pot_action(p: Pseudo, tok: str) -> Optional[dict]:
     """Zu einem Befund der KI: Topf im Minus → Aktion „auffüllen“ anbieten."""
     pot = p.pots.get(tok)
-    if pot and pot["stand"] < -0.005:
+    if pot and pot["stand"] < -0.005 and not pot["ref"].startswith("kr:"):
         return {"typ": "topf_auffuellen", "building": pot["building"], "ref": pot["ref"], "name": pot["name"],
                 "betrag": round(-pot["stand"], 2)}
     return None

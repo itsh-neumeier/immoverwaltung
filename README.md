@@ -291,7 +291,25 @@ die Umsätze wieder dem richtigen Topf zu. Alte Schreibweisen trägt man unter �
 - „Noch nicht im Kontoauszug gefunden“ zeigt, was noch offen ist.
 - Fremde Umsätze (z. B. Zinsen oder frühere Gutschriften) lassen sich einer Position zubuchen oder ausblenden.
 
-### Finanzen (Budget und Spielraum, nur Super-Admin)
+### Selbstkredit aus den Rücklagen
+
+Unter Rücklagen → 💳 Selbstkredit kurzfristig Geld aus den freien Rücklagen aufs Hauptkonto leihen.
+- **Rückzahlung:** in **höchstens 4 Monatsraten** ab dem Folgemonat, automatisch im monatlichen Sammelauftrag
+  (Topf „Selbstkredit · …“, das Minus ist der offene Betrag). Nach der letzten Rate gilt er als getilgt.
+- **Nur wenn tragbar:** Der Betrag muss frei sein (Freies Vermögen und nicht zugeordnetes Geld, abzüglich laufender
+  Selbstkredite). Die Rate muss zusammen mit laufenden Raten in den durchschnittlichen Monatsüberschuss des
+  Hauptkontos der letzten 3 Monate passen.
+- **Auszahlung:** per FinTS (Umbuchung vom Sparkonto) nach Bestätigung „AUSFÜHREN“ und pushTAN, sonst als
+  Datei bzw. Überweisungsvorlage.
+
+### Finanzen (Online-Banking, nur Super-Admin)
+
+Finanzen ist wie ein eigenes Online-Banking aufgebaut, mit Reitern Übersicht, Umsätze, Zahlungsverkehr, Budget & Spielraum, Rücklagen,
+Kategorien, Kassenprüfung und Bankzugang. Die Übersicht zeigt Guthaben, Kredite, Netto, Spielraum, alle Konten als Kacheln
+(Girokonten, Spar-/Tagesgeld, Kredite), die letzten Umsätze aller Konten und den Stand von Aufträgen, Rücklagen, Budgets
+und Kassenprüfung.
+
+#### Budget und Spielraum
 
 Wie viel kann bis Monatsende – oder bis zum nächsten Gehalt – noch ausgegeben werden, ohne ins Minus zu gehen?
 Grundlage ist der Kontoauszug des Hauptkontos (CAMT/CSV). Derselbe Upload füllt auch den Rücklagen-Abgleich.

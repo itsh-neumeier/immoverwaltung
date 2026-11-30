@@ -141,6 +141,23 @@ class BankAccess(Base):
     log: Mapped[list] = mapped_column(JSON, default=list)  # letzte Vorgänge (Zeit, Text)
 
 
+class SelfLoan(Base):
+    """Selbstkredit aus den Rücklagen: Auszahlung Rücklagenkonto → Hauptkonto, Tilgung in höchstens 4 Monatsraten
+    über den monatlichen Sammelauftrag (Topf „Selbstkredit · …“, ref kr:<id>)."""
+
+    __tablename__ = "self_loans"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    building_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(60), default="")
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    months: Mapped[int] = mapped_column(Integer, default=3)  # 1–4
+    start: Mapped[str] = mapped_column(String(7), default="")  # JJJJ-MM erste Rate
+    status: Mapped[str] = mapped_column(String(12), default="offen")  # offen | laufend | getilgt
+    export_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    created_by: Mapped[str] = mapped_column(String(100), default="")
+
+
 class AccountTxn(Base):
     """Umsatz eines beliebigen eigenen Kontos (alle Konten der Bankzugänge, auch Tagesgeld/Sparen) – für die
     Umsatzansicht je Konto (von → an mit Name und IBAN)."""

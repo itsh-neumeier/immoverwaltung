@@ -368,3 +368,72 @@ def test_same_amount_same_day_pairs_by_purpose_and_move():
         assert "→ Abo · Sonstiges" in r.text
         with SessionLocal() as s:
             assert s.get(ReserveEntry, eid).ref == f"rp:{other}" and s.get(ReserveEntry, eid).main_line_id
+
+
+def test_self_loan_checks_payout_and_monthly_rates():
+    from app import reserves
+    from app.db import FinTxn, ReservePlan, SelfLoan
+    from tests.test_finance import camt_named, tx
+
+    with TestClient(app) as c:
+        c.post("/admin/settings", data={"vat_rate": "19"})
+        with SessionLocal() as s:
+            b = s.query(Building).first()
+            bid = b.id
+            b.account_name = b.reserve_name = "Timo Muster"
+            b.account_iban, b.reserve_iban = GIRO, RESERVE
+            b.bank_reserve_balance, b.bank_reserve_date = 1300.0, date(2026, 11, 20)
+            free = ReservePlan(building_id=bid, name="Privat · Freies Vermögen", label="FREIES VERMOEGEN",
+                               funding="manuell", category="privat", active=True, start="2026-01")
+            s.add(free)
+            s.flush()
+            s.add(ReserveEntry(building_id=bid, ref=f"rp:{free.id}", name=free.name, booking_date=date(2026, 6, 1),
+                               amount=1000, kind="start"))
+            s.commit()
+        # Hauptkonto: Ø 400 € Überschuss je Monat
+        entries = []
+        for m in ("08", "09", "10", "11"):
+            entries += [tx(f"2026-{m}-28", 2500.0, "Arbeitgeber GmbH", "LOHN"), tx(f"2026-{m}-03", -2100.0, "Vermieter", "MIETE")]
+        c.post("/admin/finanzen/import", files={"file": ("h.xml", camt_named(GIRO, entries, ("2026-11-28", 900.0)),
+                                                        "application/xml")})
+        with SessionLocal() as s:
+            b = s.get(Building, bid)
+            chk = reserves.loan_check(s, b, 900, 3, )
+            assert chk["available"] == 1300.0 and chk["surplus"] is not None
+            assert reserves.loan_check(s, b, 900, 5)["ok"] is False  # max. 4 Monate
+            assert not reserves.loan_check(s, b, 1500, 4)["ok"]  # mehr als frei
+        # Rate zu hoch für den Überschuss
+        surplus = chk["surplus"]
+        r = c.post("/admin/reserves/loan", data={"building": bid, "name": "Test", "amount": f"{surplus * 2:.2f}",
+                                                  "months": "1", "confirm": "AUSFÜHREN"})
+        assert "übersteigt den durchschnittlichen Monatsüberschuss" in r.text
+        # ohne Bestätigung nichts
+        r = c.post("/admin/reserves/loan", data={"building": bid, "name": "Dezember", "amount": "300", "months": "3"})
+        assert "AUSFÜHREN" in r.text
+        r = c.post("/admin/reserves/loan", data={"building": bid, "name": "Dezember", "amount": "300", "months": "3",
+                                                  "confirm": "AUSFÜHREN"})
+        assert "Selbstkredit Dezember: 300,00 €, 3 Raten à 100,00 €" in r.text
+        with SessionLocal() as s:
+            ln = s.query(SelfLoan).one()
+            assert ln.status == "laufend"
+            assert ln.start == reserves._add_months(date.today().replace(day=1), 1).strftime("%Y-%m")
+            b = s.get(Building, bid)
+            start = reserves._month(ln.start)
+            # Raten erscheinen im Monatslauf, je Monat eine, höchstens 3
+            items = reserves.loan_pending(s, b, today=reserves._add_months(start, 5))
+            assert [i.amount for i in items] == [100.0, 100.0, 100.0]
+            assert "SELBSTKREDIT TILGUNG DEZEMBER RATE 1/3" in items[0].purpose
+            # verfügbarer Betrag sinkt um den laufenden Kredit
+            assert reserves.loan_check(s, b, 0.01, 1)["available"] == 1000.0
+        assert "Selbstkredit · Dezember" in c.get(f"/admin/reserves?building={bid}").text
+        # Auszahlung ausgeführt, alle Raten gezahlt → getilgt, Topf verschwindet
+        with SessionLocal() as s:
+            b = s.get(Building, bid)
+            ln = s.query(SelfLoan).one()
+            s.get(SepaExport, ln.export_id).status = "done"
+            ex = reserves.create_in_export(s, None, b, items, date.today())
+            ex.status = "done"
+            s.commit()
+            reserves.loan_tick(s, b)
+            assert s.get(SelfLoan, ln.id).status == "getilgt"
+            assert not any(r["ref"].startswith("kr:") for r in reserves.balances(s, b))
